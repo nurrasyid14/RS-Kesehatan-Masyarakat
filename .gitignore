@@ -8,3 +8,6 @@ __pycache__
 /*venv
 *venv
 *.pkl
+slide_presentasi.md
+/.devcontainer
+/__pycache__
