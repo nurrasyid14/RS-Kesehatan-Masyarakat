@@ -3,8 +3,8 @@ clustering.py
 =============
 Entry point pipeline clustering.
 
-Membaca scaled feature mart dari warehouse, menjalankan K-Means dan GMM,
-lalu menyimpan hasilnya kembali ke warehouse dan ke folder models/.
+Membaca feature mart ter-scale, menjalankan agglomerative clustering
+dengan Ward linkage, lalu menyimpan label dan metrik ke warehouse.
 
 Flow
 ----
@@ -14,21 +14,17 @@ Flow
         ↓
     tune → fit → evaluate
         ↓
-    KMeansClustering  +  GMMClustering
+    AgglomerativeClustering
         ↓
-    data/warehouse/facts/fact_clustering.csv          (updated)
-    data/warehouse/facts/fact_clustering_gmm.csv      (soft labels)
-    data/warehouse/facts/fact_cluster_probabilities.csv
-    models/kmeans_k{k}.pkl
-    models/gmm_k{k}_{cov}.pkl
+    data/warehouse/facts/fact_clustering_agglomerative.csv
+    models/agglomerative_k{k}_ward.pkl
     data/warehouse/facts/cluster_evaluation.csv
 
 Menjalankan
 -----------
     python clustering.py
-    python clustering.py --method kmeans --k 4
-    python clustering.py --method gmm --k 4 --cov full
-    python clustering.py --tune          # jalankan hyperparameter tuning dulu
+    python clustering.py --k 4 --linkage ward
+    python clustering.py --tune          # pilih k dengan silhouette score
 '''
 
 import argparse
@@ -38,7 +34,7 @@ import sys
 import numpy as np
 import pandas as pd
 
-from src.clustering   import KMeansClustering, GMMClustering
+from src.clustering import AgglomerativeClustering, GMMClustering, KMeansClustering
 from src.warehousing.facts_maker import FactsMaker
 
 
@@ -60,6 +56,7 @@ KM_RESULT_PATH  = os.path.join(FACTS_DIR, "fact_clustering.csv")
 GMM_RESULT_PATH = os.path.join(FACTS_DIR, "fact_clustering_gmm.csv")
 PROBA_PATH      = os.path.join(FACTS_DIR, "fact_cluster_probabilities.csv")
 EVAL_PATH       = os.path.join(FACTS_DIR, "cluster_evaluation.csv")
+AGGLOMERATIVE_RESULT_PATH = os.path.join(FACTS_DIR, "fact_clustering_agglomerative.csv")
 
 PROVINCE_COL    = "Provinsi"
 
@@ -303,32 +300,34 @@ def run_gmm(
 
 def clustering_pipeline(
     n_clusters:      int  = 4,
-    covariance_type: str  = "full",
+    linkage:         str  = "ward",
+    metric:          str  = "euclidean",
     tune:            bool = False,
     k_range:         range = range(2, 8),
     save_models:     bool = True,
 ) -> dict:
     '''
-    Full clustering pipeline — K-Means dan GMM.
+    Main clustering pipeline using agglomerative hierarchical clustering.
 
     Parameters
     ----------
     n_clusters : int
         Jumlah cluster awal. Diabaikan jika tune=True.
-    covariance_type : str
-        Tipe kovarians GMM. Diabaikan jika tune=True.
+    linkage : str
+        Strategi penggabungan cluster. Ward is the default.
+    metric : str
+        Metrik jarak. Ward requires euclidean distance.
     tune : bool
-        Jika True, jalankan hyperparameter search sebelum fit.
+        Jika True, pilih jumlah cluster berdasarkan silhouette score.
     k_range : range
-        Rentang k untuk tuning/elbow/BIC analysis.
+        Rentang jumlah cluster untuk tuning.
     save_models : bool
         Simpan model ke models/ jika True.
 
     Returns
     -------
     dict
-        km_model, gmm_model, km_fact, gmm_fact,
-        proba_df, km_eval, gmm_eval
+        agglomerative_model, agglomerative_fact, agglomerative_eval
     '''
     _check_inputs()
     os.makedirs(MODELS_DIR, exist_ok=True)
@@ -343,64 +342,66 @@ def clustering_pipeline(
     print(f"  feature matrix  : {X.shape[0]} × {X.shape[1]}")
     print(f"  features        : {[c.replace(SCALED_SUFFIX,'') for c in scaled_cols]}")
 
-    # ── K-Means ───────────────────────────────────────────
-    km_model, km_fact, km_eval = run_kmeans(
-        fact_clustering = fact_clustering,
-        X               = X,
-        n_clusters      = n_clusters,
-        tune            = tune,
-        k_range         = k_range,
+    _print_separator("AGGLOMERATIVE CLUSTERING")
+    model = AgglomerativeClustering(
+        n_clusters=n_clusters,
+        linkage=linkage,
+        metric=metric,
     )
 
-    # ── GMM ───────────────────────────────────────────────
-    gmm_model, gmm_fact, proba_df, gmm_eval = run_gmm(
-        fact_clustering  = fact_clustering,
-        X                = X,
-        n_components     = n_clusters,
-        covariance_type  = covariance_type,
-        tune             = tune,
-        k_range          = k_range,
-    )
-
-    # ── Save facts ────────────────────────────────────────
-    _print_separator("EXPORT")
-
-    km_fact.to_csv(KM_RESULT_PATH, index=False)
-    print(f"  saved -> {KM_RESULT_PATH}")
-
-    gmm_fact.to_csv(GMM_RESULT_PATH, index=False)
-    print(f"  saved -> {GMM_RESULT_PATH}")
-
-    proba_df.to_csv(PROBA_PATH, index=False)
-    print(f"  saved -> {PROBA_PATH}")
-
-    _save_evaluation(km_eval, gmm_eval, EVAL_PATH)
-
-    # ── Save models ───────────────────────────────────────
-    if save_models:
-        km_k   = km_model.n_clusters
-        gmm_k  = gmm_model.n_components
-        gmm_cv = gmm_model.covariance_type
-
-        km_model.save_model(
-            os.path.join(MODELS_DIR, f"kmeans_k{km_k}.pkl")
+    if tune:
+        tuning_result = model.tune_hyperparameters(X, k_range=k_range)
+        n_clusters = tuning_result["best_k"]
+        print(
+            f"  [tune] best_k={n_clusters}, "
+            f"silhouette={tuning_result['best_score']:.4f}"
         )
-        gmm_model.save_model(
-            os.path.join(MODELS_DIR, f"gmm_k{gmm_k}_{gmm_cv}.pkl")
+        model = AgglomerativeClustering(
+            n_clusters=n_clusters,
+            linkage=linkage,
+            metric=metric,
+        )
+
+    labels = model.fit_predict(X)
+    evaluation = model.evaluate_clustering()
+    clustered_fact = FactsMaker.update_clustering_fact(
+        fact_clustering=fact_clustering,
+        cluster_labels=labels,
+        method="agglomerative",
+    )
+
+    print(
+        f"  silhouette={evaluation['silhouette_score']:.4f}  "
+        f"davies_bouldin={evaluation['davies_bouldin']:.4f}  "
+        f"calinski_harabasz={evaluation['calinski_harabasz']:.4f}"
+    )
+    for cluster_id, group in clustered_fact.groupby("cluster_id"):
+        provinces = group[PROVINCE_COL].tolist()
+        print(f"  cluster {cluster_id}: {len(provinces)} provinsi -> {provinces}")
+
+    _print_separator("EXPORT")
+    clustered_fact.to_csv(AGGLOMERATIVE_RESULT_PATH, index=False)
+    print(f"  saved -> {AGGLOMERATIVE_RESULT_PATH}")
+
+    evaluation_row = {"model": "agglomerative", **evaluation}
+    pd.DataFrame([evaluation_row]).to_csv(EVAL_PATH, index=False)
+    print(f"  saved -> {EVAL_PATH}")
+
+    if save_models:
+        model.save_model(
+            os.path.join(MODELS_DIR, f"agglomerative_k{n_clusters}_{linkage}.pkl")
         )
 
     _print_separator("SELESAI")
-    print(f"  K-Means  -> k={km_model.n_clusters}, silhouette={km_eval['silhouette_score']:.4f}")
-    print(f"  GMM      -> k={gmm_model.n_components}, BIC={gmm_eval['bic']:.4f}\n")
+    print(
+        f"  Agglomerative -> k={n_clusters}, linkage={linkage}, "
+        f"silhouette={evaluation['silhouette_score']:.4f}\n"
+    )
 
     return {
-        "km_model":  km_model,
-        "gmm_model": gmm_model,
-        "km_fact":   km_fact,
-        "gmm_fact":  gmm_fact,
-        "proba_df":  proba_df,
-        "km_eval":   km_eval,
-        "gmm_eval":  gmm_eval,
+        "agglomerative_model": model,
+        "agglomerative_fact": clustered_fact,
+        "agglomerative_eval": evaluation,
     }
 
 
@@ -410,16 +411,21 @@ def clustering_pipeline(
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Clustering pipeline — K-Means & GMM"
+        description="Clustering pipeline — agglomerative hierarchical clustering"
     )
     parser.add_argument(
         "--k", type=int, default=4,
         help="Jumlah cluster (default: 4). Diabaikan jika --tune."
     )
     parser.add_argument(
-        "--cov", type=str, default="full",
-        choices=["full", "tied", "diag", "spherical"],
-        help="Covariance type GMM (default: full)."
+        "--linkage", type=str, default="ward",
+        choices=["ward", "complete", "average", "single"],
+        help="Linkage method (default: ward)."
+    )
+    parser.add_argument(
+        "--metric", type=str, default="euclidean",
+        choices=["euclidean", "l1", "l2", "manhattan", "cosine"],
+        help="Distance metric (Ward requires euclidean; default: euclidean)."
     )
     parser.add_argument(
         "--tune", action="store_true",
@@ -445,9 +451,10 @@ if __name__ == "__main__":
     args = _parse_args()
 
     clustering_pipeline(
-        n_clusters      = args.k,
-        covariance_type = args.cov,
-        tune            = args.tune,
-        k_range         = range(args.k_min, args.k_max + 1),
-        save_models     = not args.no_save_models,
+        n_clusters = args.k,
+        linkage=args.linkage,
+        metric=args.metric,
+        tune=args.tune,
+        k_range=range(args.k_min, args.k_max + 1),
+        save_models=not args.no_save_models,
     )

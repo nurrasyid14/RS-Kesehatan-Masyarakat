@@ -9,8 +9,7 @@ semua output ke data/warehouse/profiles/.
 
 Flow
 ----
-    data/warehouse/facts/fact_clustering.csv          (kmeans labels)
-    data/warehouse/facts/fact_clustering_gmm.csv      (gmm labels)
+    data/warehouse/facts/fact_clustering_agglomerative.csv
     data/warehouse/facts/fact_healthcare_feature_mart.csv
     data/scaled_data.csv
         ↓
@@ -21,8 +20,7 @@ Flow
         similarity_matrix.csv
         content_profiles.csv
         pca_projection.csv
-        cluster_profiles.csv           (kmeans)
-        cluster_profiles_gmm.csv       (gmm)
+        cluster_profiles_agglomerative.csv
         cluster_policy_tags.csv
         cluster_sdg3_map.csv
         cluster_comparison.csv
@@ -32,6 +30,7 @@ Flow
 Menjalankan
 -----------
     python profiling.py
+    python profiling.py --method agglomerative
     python profiling.py --method kmeans         # profil hanya dari kmeans
     python profiling.py --method gmm
     python profiling.py --similarity euclidean
@@ -70,6 +69,7 @@ SCALED_PATH     = os.path.join(DATA_DIR, "scaled_data.csv")
 FEAT_MART_PATH  = os.path.join(FACTS_DIR, "fact_healthcare_feature_mart.csv")
 KM_FACT_PATH    = os.path.join(FACTS_DIR, "fact_clustering.csv")
 GMM_FACT_PATH   = os.path.join(FACTS_DIR, "fact_clustering_gmm.csv")
+AGGLOMERATIVE_FACT_PATH = os.path.join(FACTS_DIR, "fact_clustering_agglomerative.csv")
 
 PROVINCE_COL    = "Provinsi"
 
@@ -86,6 +86,8 @@ def _check_inputs(method: str) -> None:
         required.append(KM_FACT_PATH)
     if method in ("gmm", "both"):
         required.append(GMM_FACT_PATH)
+    if method in ("agglomerative", "both"):
+        required.append(AGGLOMERATIVE_FACT_PATH)
 
     missing = [p for p in required if not os.path.exists(p)]
 
@@ -297,7 +299,7 @@ def run_regional_profiler(
 # ---------------------------------------------------------
 
 def profiling_pipeline(
-    method:            str  = "both",
+    method:            str  = "agglomerative",
     similarity_metric: str  = "cosine",
     visualize:         bool = True,
 ) -> dict:
@@ -307,7 +309,7 @@ def profiling_pipeline(
     Parameters
     ----------
     method : str
-        "kmeans" | "gmm" | "both" (default).
+        "agglomerative" | "kmeans" | "gmm" | "both" (default: agglomerative).
     similarity_metric : str
         "cosine" (default) atau "euclidean".
     visualize : bool
@@ -316,7 +318,7 @@ def profiling_pipeline(
     Returns
     -------
     dict
-        content_repr, km_profiler (opsional), gmm_profiler (opsional)
+        content_repr and profilers for selected methods
     '''
     _check_inputs(method)
     os.makedirs(PROFILES_DIR, exist_ok=True)
@@ -346,6 +348,20 @@ def profiling_pipeline(
         output_dir        = PROFILES_DIR,
     )
     result["content_repr"] = cr
+
+    if method in ("agglomerative", "both"):
+        agg_fact = pd.read_csv(AGGLOMERATIVE_FACT_PATH)
+        agg_labels = _load_cluster_labels(AGGLOMERATIVE_FACT_PATH, "agglomerative")
+        feat_aligned = _align_feature_mart(feature_mart, agg_labels, agg_fact)
+
+        rp_agg = run_regional_profiler(
+            feature_mart=feat_aligned,
+            cluster_labels=agg_labels,
+            method="agglomerative",
+            output_dir=PROFILES_DIR,
+            visualize=visualize,
+        )
+        result["agglomerative_profiler"] = rp_agg
 
     # ── Regional Profiler — KMeans ────────────────────────
     if method in ("kmeans", "both"):
@@ -399,9 +415,9 @@ def _parse_args() -> argparse.Namespace:
         description="Profiling pipeline — ContentRepresentation & RegionalProfiler"
     )
     parser.add_argument(
-        "--method", type=str, default="both",
-        choices=["kmeans", "gmm", "both"],
-        help="Method clustering yang diprofil (default: both)."
+        "--method", type=str, default="agglomerative",
+        choices=["agglomerative", "kmeans", "gmm", "both"],
+        help="Method clustering yang diprofil (default: agglomerative)."
     )
     parser.add_argument(
         "--similarity", type=str, default="cosine",
@@ -420,7 +436,7 @@ if __name__ == "__main__":
     args = _parse_args()
 
     profiling_pipeline(
-        method            = args.method,
-        similarity_metric = args.similarity,
-        visualize         = not args.no_viz,
+        method=args.method,
+        similarity_metric=args.similarity,
+        visualize=not args.no_viz,
     )

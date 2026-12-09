@@ -4,6 +4,7 @@ import numpy as np
 import json
 import os
 import re
+import copy
 import urllib.parse
 import plotly.express as px
 import plotly.graph_objects as go
@@ -282,7 +283,7 @@ def calculate_deficits(scaled_df):
 class SDGMapper:
     """
     Inline mapper untuk menghitung capaian target SDG3 berdasarkan feature mart,
-    diselaraskan dengan status GMM agar tidak terjadi kontradiksi visual.
+    diselaraskan dengan status profil cluster aktif agar tidak terjadi kontradiksi visual.
     """
     def __init__(self, scaled_df, region_summaries):
         self.scaled_df = scaled_df
@@ -350,7 +351,7 @@ DEFICIT_COLORSCALE = [
 @st.cache_data
 def load_province_geojson():
     with open(PROVINCE_GEOJSON_PATH, "r", encoding="utf-8") as geojson_file:
-        geojson = json.load(geojson_file)
+        geojson = copy.deepcopy(json.load(geojson_file))
 
     if geojson.get("type") != "FeatureCollection":
         raise ValueError(f"{PROVINCE_GEOJSON_PATH} must be a GeoJSON FeatureCollection.")
@@ -363,6 +364,34 @@ def load_province_geojson():
             f"{PROVINCE_GEOJSON_NAME_FIELD!r} province-name property."
         )
 
+    def signed_ring_area(ring):
+        return sum(
+            ring[index][0] * ring[index + 1][1]
+            - ring[index + 1][0] * ring[index][1]
+            for index in range(len(ring) - 1)
+        ) / 2
+
+    def orient_polygon_rings(rings):
+        for index, ring in enumerate(rings):
+            # Plotly's spherical renderer expects clockwise exterior rings.
+            is_hole = index > 0
+            is_counterclockwise = signed_ring_area(ring) > 0
+            if is_counterclockwise != is_hole:
+                ring.reverse()
+
+    for feature in geojson["features"]:
+        geometry = feature["geometry"]
+        if geometry["type"] == "Polygon":
+            orient_polygon_rings(geometry["coordinates"])
+        elif geometry["type"] == "MultiPolygon":
+            for polygon in geometry["coordinates"]:
+                orient_polygon_rings(polygon)
+        else:
+            raise ValueError(
+                f"Unsupported geometry type in {PROVINCE_GEOJSON_PATH}: "
+                f"{geometry['type']}"
+            )
+
     return geojson
 
 
@@ -370,14 +399,17 @@ def load_province_geojson():
 def load_data():
     # Load Facts & Clustered Data
     feat_mart = pd.read_csv('data/warehouse/facts/fact_healthcare_feature_mart.csv')
-    scaled_df_raw = pd.read_csv('data/warehouse/facts/fact_clustering_gmm.csv')
+    scaled_df_raw = pd.read_csv('data/warehouse/facts/fact_clustering_agglomerative.csv')
     
     # Calculate deficit indicators
     scaled_df = calculate_deficits(scaled_df_raw)
     
     # Load profile reference summaries
-    with open('data/warehouse/profiles/region_summaries_gmm.json', 'r', encoding='utf-8') as f:
+    with open('data/warehouse/profiles/region_summaries_agglomerative.json', 'r', encoding='utf-8') as f:
         region_summaries = json.load(f)
+    cluster_profiles = pd.read_csv(
+        'data/warehouse/profiles/cluster_profiles_agglomerative.csv'
+    )
         
     # Load Dimensions
     dim_facilities = pd.read_csv('data/warehouse/dimensions/dim_facilities.csv')
@@ -401,12 +433,22 @@ def load_data():
     barrier_cols = [c for c in cleaned_df.columns if "alasan_utama_tidak_berobat_jalan" in c or "tidak_berobat_jalan" in c]
     dim_barrier = cleaned_df[["Provinsi"] + barrier_cols].copy()
     
-    return (feat_mart, scaled_df, region_summaries, 
-            dim_facilities, dim_workforce, dim_disease_enriched, dim_insurance_enriched, dim_barrier)
+    return (
+        feat_mart,
+        scaled_df,
+        region_summaries,
+        dim_facilities,
+        dim_workforce,
+        dim_disease_enriched,
+        dim_insurance_enriched,
+        dim_barrier,
+        cluster_profiles,
+    )
 
 # Load data tables
 (feat_mart, scaled_df, region_summaries, 
- dim_facilities, dim_workforce, dim_disease, dim_insurance, dim_barrier) = load_data()
+ dim_facilities, dim_workforce, dim_disease, dim_insurance, dim_barrier,
+ cluster_profiles) = load_data()
 
 # Instantiate HybridRecommender using cached resource
 @st.cache_resource
@@ -428,18 +470,17 @@ recommender = get_recommender(feat_mart, scaled_df)
 sdg_mapper = SDGMapper(scaled_df, region_summaries)
 
 # Cluster label mappings
-CLUSTER_LABELS = {
-    0: "Cluster 0: HIGH insurance coverage / LOW facility",
-    1: "Cluster 1: LOW workforce capacity / HIGH facility",
-    2: "Cluster 2: HIGH disease burden / HIGH facility",
-    3: "Cluster 3: LOW insurance coverage / LOW disease burden"
+CLUSTER_PROFILES = {
+    int(row["cluster_id"]): row
+    for _, row in cluster_profiles.iterrows()
 }
-
+CLUSTER_LABELS = {
+    cluster_id: f"Cluster {cluster_id}: {profile['semantic_label']}"
+    for cluster_id, profile in CLUSTER_PROFILES.items()
+}
 CLUSTER_DESCS = {
-    0: "Karakteristik: tinggi cakupan jaminan kesehatan; rendah ketersediaan fasilitas; tinggi kapasitas tenaga kesehatan.",
-    1: "Karakteristik: rendah kapasitas tenaga kesehatan; tinggi ketersediaan fasilitas; rendah beban penyakit menular.",
-    2: "Karakteristik: tinggi beban penyakit menular; tinggi ketersediaan fasilitas; rendah kapasitas tenaga kesehatan.",
-    3: "Karakteristik: rendah cakupan jaminan kesehatan; rendah beban penyakit menular; rendah ketersediaan fasilitas."
+    cluster_id: profile["description"]
+    for cluster_id, profile in CLUSTER_PROFILES.items()
 }
 
 # -------------------------------------------------------------
@@ -450,7 +491,7 @@ st.markdown("""
 <div class="header-container">
     <div class="header-title">Analisis Rekomendasi & Profil Kesehatan Masyarakat</div>
     <div class="header-subtitle">
-        Sistem analisis spasial berbasis integrasi data warehouse BPS 2025, pemodelan clustering GMM, 
+        Sistem analisis spasial berbasis integrasi data warehouse BPS 2025, pemodelan clustering agglomerative,
         dan rekomendasi kebijakan hybrid untuk akselerasi target Sustainable Development Goal 3 (SDG3).
     </div>
 </div>
@@ -561,7 +602,7 @@ with tab1:
             bgcolor="rgba(0,0,0,0)",
         )
         map_fig.update_layout(
-            height=560,
+            height=640,
             margin=dict(l=0, r=0, t=0, b=0),
             paper_bgcolor="rgba(0,0,0,0)",
         )
@@ -576,7 +617,65 @@ with tab1:
             f"`{PROVINCE_GEOJSON_PATH}` untuk menampilkan peta."
         )
 
-    st.markdown("### Pemetaan Cluster pada Bidang PCA")
+    # National Deficit Distribution Chart
+    col_chart1, col_chart2 = st.columns([2, 1])
+    with col_chart1:
+        st.markdown("##### Sebaran Defisit Kesehatan per Provinsi (Urutan Tinggi ke Rendah)")
+        sorted_deficit_df = scaled_df.sort_values("deficit_index", ascending=False)
+        fig_bar = px.bar(
+            sorted_deficit_df,
+            x="Provinsi",
+            y="deficit_index",
+            color="deficit_index",
+            color_continuous_scale=DEFICIT_COLORSCALE,
+            labels={"deficit_index": "Indeks Defisit Kesehatan", "Provinsi": "Provinsi"},
+            template="plotly_dark",
+            height=400
+        )
+        fig_bar.update_layout(margin=dict(l=20, r=20, t=10, b=20), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+        st.plotly_chart(fig_bar, use_container_width=True)
+
+    with col_chart2:
+        st.markdown("##### Distribusi Profil Wilayah (Agglomerative Clustering)")
+        cluster_counts = scaled_df["cluster_id"].value_counts().reset_index()
+        cluster_counts.columns = ["Cluster ID", "Jumlah Provinsi"]
+        cluster_counts["Label"] = cluster_counts["Cluster ID"].map(CLUSTER_LABELS)
+
+        fig_pie = px.pie(
+            cluster_counts,
+            values="Jumlah Provinsi",
+            names="Label",
+            color="Cluster ID",
+            color_discrete_sequence=px.colors.qualitative.Pastel,
+            template="plotly_dark",
+            hole=0.4
+        )
+        fig_pie.update_layout(margin=dict(l=10, r=10, t=10, b=10), showlegend=False, paper_bgcolor="rgba(0,0,0,0)")
+        st.plotly_chart(fig_pie, use_container_width=True)
+
+    # Cluster Information Section
+    st.markdown("### Karakteristik Cluster Agglomerative")
+    cols_cl = st.columns(2)
+
+    for i, cl_id in enumerate(sorted(CLUSTER_PROFILES)):
+        col_idx = i % 2
+        profile = CLUSTER_PROFILES[cl_id]
+        cluster_provinces = scaled_df.loc[
+            scaled_df["cluster_id"] == cl_id, "Provinsi"
+        ].tolist()
+        with cols_cl[col_idx]:
+            st.markdown(f"""
+            <div class="card-glass">
+                <h4 style="color: #38bdf8; margin-top: 0;">{CLUSTER_LABELS[cl_id]}</h4>
+                <p style="font-size: 14px; line-height: 1.6;">{CLUSTER_DESCS[cl_id]}</p>
+                <div style="background-color: #0f172a; padding: 10px; border-radius: 6px; font-size: 13px; color: #cbd5e1; border: 1px solid #334155;">
+                    <b>Jumlah Provinsi:</b> {int(profile['n_provinces'])}<br>
+                    <b>Anggota:</b> {', '.join(cluster_provinces)}
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    st.markdown("### Sebaran Provinsi pada Bidang PCA")
     if os.path.exists(PCA_PROJECTION_PATH):
         pca_df = pd.read_csv(PCA_PROJECTION_PATH)
         required_pca_columns = {"Provinsi", "dim_1", "dim_2"}
@@ -609,9 +708,8 @@ with tab1:
             cluster_plot_df,
             x="dim_1",
             y="dim_2",
-            color="deficit_index",
-            color_continuous_scale=DEFICIT_COLORSCALE,
-            symbol="Cluster",
+            color="Cluster",
+            color_discrete_sequence=px.colors.qualitative.Safe,
             hover_name="Provinsi",
             hover_data={
                 "Cluster": True,
@@ -623,93 +721,31 @@ with tab1:
             labels={
                 "dim_1": "Komponen Utama 1",
                 "dim_2": "Komponen Utama 2",
-                "deficit_index": "Indeks Defisit",
             },
             template="plotly_dark",
             height=560,
         )
-        fig_pca.update_traces(marker=dict(size=12, line=dict(width=1, color="#f8fafc")))
+        fig_pca.update_traces(
+            mode="markers",
+            marker=dict(size=12, line=dict(width=1, color="#f8fafc")),
+        )
+        fig_pca.add_hline(y=0, line_dash="dash", line_color="#94a3b8", opacity=0.8)
+        fig_pca.add_vline(x=0, line_dash="dash", line_color="#94a3b8", opacity=0.8)
         fig_pca.update_layout(
             margin=dict(l=20, r=20, t=10, b=20),
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
             legend_title_text="Cluster",
-            coloraxis_colorbar=dict(title="Indeks Defisit"),
         )
         st.plotly_chart(fig_pca, use_container_width=True)
         st.caption(
-            "Setiap titik mewakili provinsi; posisi menunjukkan proyeksi PCA dua dimensi, "
-            "simbol menunjukkan cluster, dan warna menunjukkan tingkat defisit "
-            "(biru lebih rendah, merah lebih tinggi)."
+            "Setiap titik adalah satu provinsi. Warna menunjukkan cluster; "
+            "garis putus-putus pada nol membagi bidang PCA menjadi empat kuadran. "
+            "Defisit dan kategorinya tersedia saat titik di-hover."
         )
     else:
         st.info(f"Data proyeksi PCA tidak ditemukan: `{PCA_PROJECTION_PATH}`.")
-        
-    # National Deficit Distribution Chart
-    col_chart1, col_chart2 = st.columns([2, 1])
-    with col_chart1:
-        st.markdown("##### Sebaran Defisit Kesehatan per Provinsi (Urutan Tinggi ke Rendah)")
-        sorted_deficit_df = scaled_df.sort_values("deficit_index", ascending=False)
-        fig_bar = px.bar(
-            sorted_deficit_df,
-            x="Provinsi",
-            y="deficit_index",
-            color="deficit_index",
-            color_continuous_scale="RdYlGn_r",
-            labels={"deficit_index": "Indeks Defisit Kesehatan", "Provinsi": "Provinsi"},
-            template="plotly_dark",
-            height=400
-        )
-        fig_bar.update_layout(margin=dict(l=20, r=20, t=10, b=20), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-        st.plotly_chart(fig_bar, use_container_width=True)
-        
-    with col_chart2:
-        st.markdown("##### Distribusi Profil Wilayah (Clustering GMM)")
-        cluster_counts = scaled_df["cluster_id"].value_counts().reset_index()
-        cluster_counts.columns = ["Cluster ID", "Jumlah Provinsi"]
-        cluster_counts["Label"] = cluster_counts["Cluster ID"].map(CLUSTER_LABELS)
-        
-        fig_pie = px.pie(
-            cluster_counts,
-            values="Jumlah Provinsi",
-            names="Label",
-            color="Cluster ID",
-            color_discrete_sequence=px.colors.qualitative.Pastel,
-            template="plotly_dark",
-            hole=0.4
-        )
-        fig_pie.update_layout(margin=dict(l=10, r=10, t=10, b=10), showlegend=False, paper_bgcolor="rgba(0,0,0,0)")
-        st.plotly_chart(fig_pie, use_container_width=True)
-        
-    # Cluster Information Section
-    st.markdown("### Karakteristik & Prioritas Rekomendasi Cluster")
-    cols_cl = st.columns(2)
-    
-    # Render Cluster Profiles details
-    for i, cl_id in enumerate([0, 1, 2, 3]):
-        col_idx = i % 2
-        with cols_cl[col_idx]:
-            st.markdown(f"""
-            <div class="card-glass">
-                <h4 style="color: #38bdf8; margin-top: 0;">{CLUSTER_LABELS[cl_id]}</h4>
-                <p style="font-size: 14px; line-height: 1.6;">{CLUSTER_DESCS[cl_id]}</p>
-                <div style="background-color: #0f172a; padding: 10px; border-radius: 6px; font-size: 13px; color: #cbd5e1; border: 1px solid #334155;">
-                    <b>Rencana Intervensi Utama:</b> {
-                        "Pembangunan & Pemerataan Sarana Fisik (RS & Puskesmas)" if cl_id == 0 else
-                        "Redistribusi, Insentif & Penguatan Distribusi Tenaga Medis" if cl_id == 1 else
-                        "Akselerasi Pengendalian Penyakit Menular, Distribusi Nakes, & Perluasan JKN" if cl_id == 2 else
-                        "Peluasan Cakupan Kepesertaan Jaminan Kesehatan Nasional (JKN/BPJS)"
-                    }
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
 
-    # Radar Chart
-    if os.path.exists("data/warehouse/profiles/cluster_radar_gmm.png"):
-        st.markdown("### Visualisasi Profil Radar Karakteristik Cluster")
-        col_img1, col_img2, col_img3 = st.columns([1, 2, 1])
-        with col_img2:
-            st.image("data/warehouse/profiles/cluster_radar_gmm.png", caption="Visualisasi Radar Perbandingan Cluster GMM", use_container_width=True)
 
     # Interactive Cluster Characteristics Visualization
     st.markdown("### Analisis Perbandingan Indeks Karakteristik Cluster")
@@ -1246,18 +1282,21 @@ with tab3:
     
     with tab_eval1:
         st.markdown("##### Metrik Performa Algoritma Clustering")
-        st.write("Perbandingan performa evaluasi antara K-Means dan Gaussian Mixture Model (GMM) pada dataset indikator kesehatan Indonesia:")
+        st.write(
+            "Metrik evaluasi Agglomerative Clustering dengan Ward linkage pada "
+            "dataset indikator kesehatan Indonesia:"
+        )
         
         # Load cluster evaluation metrics
         if os.path.exists("data/warehouse/facts/cluster_evaluation.csv"):
             eval_df = pd.read_csv("data/warehouse/facts/cluster_evaluation.csv")
             st.dataframe(eval_df, use_container_width=True, hide_index=True)
             
-            st.markdown("""
-            **Analisis Hasil Evaluasi:**
-            - **K-Means** menunjukkan nilai *Silhouette Score* (`0.345`) dan *Davies-Bouldin Index* (`0.875`) yang secara teoritis lebih solid untuk partisi keras.
-            - **GMM** dipilih untuk profil rekomendasi final karena mampu mengakomodasi *soft-clustering* (probabilitas keanggotaan wilayah pada tiap karakteristik masalah) dengan nilai log-likelihood yang optimal.
-            """)
+            st.markdown(
+                "**Metode utama:** setiap provinsi bergabung secara hierarkis "
+                "berdasarkan jarak Euclidean (Ward linkage), lalu dendrogram "
+                "dipotong menjadi jumlah cluster yang dipilih."
+            )
         else:
             st.info("File metrik evaluasi model tidak ditemukan.")
             

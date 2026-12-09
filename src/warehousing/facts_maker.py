@@ -125,7 +125,7 @@ class FactsMaker:
     def make_clustering_fact(self) -> pd.DataFrame:
         '''
         Placeholder untuk hasil clustering.
-        Diisi oleh clustering pipeline setelah K-Means / GMM selesai.
+        Diisi oleh clustering pipeline setelah model clustering selesai.
 
         Schema: province_id | provinsi | cluster_id | cluster_method
                 | [engineered feature cols] | [scaled feature cols]
@@ -265,7 +265,7 @@ class FactsMaker:
         '''
         Isi kolom cluster_id dan cluster_method pada fact_clustering.
 
-        Dipanggil oleh src/clustering setelah K-Means / GMM selesai.
+        Dipanggil oleh src/clustering setelah clustering selesai.
 
         Parameters
         ----------
@@ -274,7 +274,7 @@ class FactsMaker:
         cluster_labels : array-like
             Label cluster per baris, urutan sama dengan fact_clustering.
         method : str
-            "kmeans" atau "gmm".
+            Nama metode clustering.
         '''
 
         df = fact_clustering.copy()

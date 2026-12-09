@@ -1,0 +1,5 @@
+cluster_id,facility_index,workforce_capacity_index,disease_burden_index,insurance_coverage_index,n_provinces
+0,115.0357,204.1416,252.3332,0.1538,14
+1,165.125,64.8582,178.4535,0.1683,8
+2,56.6923,200.1396,204.0871,0.19,13
+3,493.8333,43.0278,1477.0097,0.1518,3

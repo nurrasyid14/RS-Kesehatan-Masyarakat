@@ -134,7 +134,7 @@ class RegionalProfiler:
     cluster_labels : array-like of int
         Label cluster per provinsi (urutan sama dengan feature_df).
     cluster_method : str
-        "kmeans" atau "gmm". Disimpan sebagai metadata.
+        Clustering method name. Disimpan sebagai metadata.
     '''
 
     def __init__(

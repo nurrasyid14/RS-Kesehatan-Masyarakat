@@ -16,9 +16,9 @@ melalui dashboard interaktif.
   kesehatan.
 - Pemetaan defisit layanan kesehatan berdasarkan indeks fasilitas, tenaga
   kesehatan, jaminan, dan beban penyakit.
-- Pengelompokan provinsi menggunakan **K-Means** dan **Gaussian Mixture Model
-  (GMM)**.
-- Profiling cluster, analisis kemiripan wilayah, dan visualisasi PCA/radar.
+- Pengelompokan utama provinsi menggunakan **Agglomerative Clustering**
+  (hierarchical clustering dengan Ward linkage).
+- Profiling cluster, analisis kemiripan wilayah, dan visualisasi PCA.
 - Pemetaan status capaian terhadap indikator **SDG 3**.
 - Rekomendasi berbasis profil kebutuhan wilayah menggunakan pendekatan
   *content-based*, *case-based*, dan *hybrid*.
@@ -41,7 +41,7 @@ melalui dashboard interaktif.
 |-- main.py                 # Dashboard Streamlit
 |-- preprocess.py           # Modul pipeline preprocessing
 |-- warehouse.py            # Entry point dan pipeline data warehouse
-|-- clustering.py           # Pipeline K-Means dan GMM
+|-- clustering.py           # Pipeline agglomerative clustering
 |-- profiling.py            # Profiling wilayah dan pemetaan SDG 3
 |-- logic.py                # Modul logika tambahan
 |-- requirements.txt        # Dependensi Python
@@ -116,8 +116,9 @@ secara default `http://localhost:8501`.
 Dashboard menggunakan `data/geo/38 Provinsi Indonesia - Provinsi.json` untuk
 menampilkan defisit layanan pada peta 38 provinsi: biru menunjukkan defisit
 lebih rendah, sedangkan merah yang semakin gelap menunjukkan defisit lebih
-tinggi. Dashboard nasional juga menampilkan proyeksi PCA pada bidang dua
-dimensi; simbol membedakan cluster dan warna menunjukkan tingkat defisit.
+tinggi. Dashboard nasional menampilkan sebaran provinsi pada bidang PCA:
+setiap titik adalah satu provinsi, warna menunjukkan cluster, garis silang
+membagi kuadran, dan detail defisit tersedia saat titik di-hover.
 Data batas berasal dari Badan Informasi Geospasial (BIG); tampilkan atribusi
 BIG saat menggunakan peta. Batas bersifat indikatif dan tidak dapat dijadikan
 referensi hukum.
@@ -153,11 +154,11 @@ serta `data/warehouse/facts/`.
 ### 3. Clustering
 
 ```bash
-# K-Means dan GMM dengan parameter default
+# Agglomerative clustering (Ward linkage, 4 cluster)
 python clustering.py
 
-# Mengatur jumlah cluster dan covariance GMM
-python clustering.py --k 4 --cov full
+# Mengatur jumlah cluster dan linkage
+python clustering.py --k 4 --linkage ward
 
 # Menjalankan pencarian parameter
 python clustering.py --tune
@@ -169,10 +170,13 @@ python clustering.py --help
 ### 4. Profiling regional
 
 ```bash
-# Profiling untuk K-Means dan GMM
+# Profiling agglomerative (default)
 python profiling.py
 
-# Profiling untuk satu metode
+# Profiling semua metode, termasuk pembanding lama
+python profiling.py --method both
+
+# Profiling untuk satu metode pembanding
 python profiling.py --method kmeans
 python profiling.py --method gmm
 
@@ -195,9 +199,8 @@ Feature engineering dan normalisasi
     v
 Data warehouse
     |
-    +-- K-Means
-    +-- GMM
-    |
++-- Agglomerative Clustering (Ward)
+|
     v
 Profil regional dan kemiripan wilayah
     |
@@ -215,7 +218,8 @@ Parameter utama pipeline clustering dapat diatur melalui argumen CLI:
 | Parameter | Default | Keterangan |
 |---|---:|---|
 | `--k` | `4` | Jumlah cluster |
-| `--cov` | `full` | Tipe kovarians GMM (`full`, `tied`, `diag`, atau `spherical`) |
+| `--linkage` | `ward` | Linkage agglomerative (`ward`, `complete`, `average`, `single`) |
+| `--metric` | `euclidean` | Metrik jarak; Ward mensyaratkan Euclidean |
 | `--tune` | tidak aktif | Menjalankan pencarian parameter |
 | `--k-min` | `2` | Jumlah cluster minimum saat pencarian parameter |
 | `--k-max` | `7` | Jumlah cluster maksimum saat pencarian parameter |
