@@ -639,16 +639,26 @@ with tab1:
         st.markdown("##### Distribusi Profil Wilayah (Agglomerative Clustering)")
         cluster_counts = scaled_df["cluster_id"].value_counts().reset_index()
         cluster_counts.columns = ["Cluster ID", "Jumlah Provinsi"]
-        cluster_counts["Label"] = cluster_counts["Cluster ID"].map(CLUSTER_LABELS)
+        cluster_counts["Cluster"] = cluster_counts["Cluster ID"].map(
+            lambda cluster_id: f"Cluster {cluster_id}"
+        )
 
         fig_pie = px.pie(
             cluster_counts,
             values="Jumlah Provinsi",
-            names="Label",
+            names="Cluster",
             color="Cluster ID",
             color_discrete_sequence=px.colors.qualitative.Pastel,
             template="plotly_dark",
             hole=0.4
+        )
+        fig_pie.update_traces(
+            textposition="outside",
+            textinfo="label+percent",
+            hovertemplate=(
+                "%{label}<br>Jumlah: %{value} provinsi"
+                "<br>Proporsi: %{percent}<extra></extra>"
+            ),
         )
         fig_pie.update_layout(margin=dict(l=10, r=10, t=10, b=10), showlegend=False, paper_bgcolor="rgba(0,0,0,0)")
         st.plotly_chart(fig_pie, use_container_width=True)
