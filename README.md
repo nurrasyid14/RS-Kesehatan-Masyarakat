@@ -46,6 +46,8 @@ melalui dashboard interaktif.
 |-- logic.py                # Modul logika tambahan
 |-- requirements.txt        # Dependensi Python
 |-- data/
+|   |-- geo/
+|   |   `-- 38 Provinsi Indonesia - Provinsi.json
 |   |-- Data Kesehatan Masyarakat (Merged).csv
 |   |-- cleaned_data.csv
 |   |-- engineered_data.csv
@@ -108,6 +110,13 @@ streamlit run main.py
 
 Dashboard akan terbuka melalui browser pada alamat yang ditampilkan Streamlit,
 secara default `http://localhost:8501`.
+
+### Peta Provinsi Indonesia
+
+Dashboard menggunakan `data/geo/38 Provinsi Indonesia - Provinsi.json` untuk
+menampilkan defisit layanan pada peta 38 provinsi. Data batas berasal dari
+Badan Informasi Geospasial (BIG); tampilkan atribusi BIG saat menggunakan peta.
+Batas bersifat indikatif dan tidak dapat dijadikan referensi hukum.
 
 ## Menjalankan Pipeline Analisis
 

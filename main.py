@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 import json
 import os
+import re
 import urllib.parse
 import plotly.express as px
 import plotly.graph_objects as go
@@ -334,6 +335,29 @@ class SDGMapper:
 # Data Loading (Cached)
 # -------------------------------------------------------------
 
+PROVINCE_GEOJSON_PATH = "data/geo/38 Provinsi Indonesia - Provinsi.json"
+PROVINCE_GEOJSON_NAME_FIELD = "PROVINSI"
+
+
+@st.cache_data
+def load_province_geojson():
+    with open(PROVINCE_GEOJSON_PATH, "r", encoding="utf-8") as geojson_file:
+        geojson = json.load(geojson_file)
+
+    if geojson.get("type") != "FeatureCollection":
+        raise ValueError(f"{PROVINCE_GEOJSON_PATH} must be a GeoJSON FeatureCollection.")
+    if not all(
+        PROVINCE_GEOJSON_NAME_FIELD in feature.get("properties", {})
+        for feature in geojson.get("features", [])
+    ):
+        raise ValueError(
+            f"{PROVINCE_GEOJSON_PATH} features must include the "
+            f"{PROVINCE_GEOJSON_NAME_FIELD!r} province-name property."
+        )
+
+    return geojson
+
+
 @st.cache_data
 def load_data():
     # Load Facts & Clustered Data
@@ -464,6 +488,89 @@ with tab1:
             <div class="kpi-label">Provinsi Berstatus Defisit Tinggi</div>
         </div>
         """, unsafe_allow_html=True)
+
+    st.markdown("### Peta Defisit Layanan Kesehatan per Provinsi")
+    if os.path.exists(PROVINCE_GEOJSON_PATH):
+        province_geojson = load_province_geojson()
+        geojson_names = {
+            re.sub(
+                r"[^a-z0-9]",
+                "",
+                str(feature.get("properties", {}).get(PROVINCE_GEOJSON_NAME_FIELD, "")).casefold(),
+            ): feature.get("properties", {}).get(PROVINCE_GEOJSON_NAME_FIELD)
+            for feature in province_geojson.get("features", [])
+            if feature.get("properties", {}).get(PROVINCE_GEOJSON_NAME_FIELD)
+        }
+        normalized_geojson_names = {
+            re.sub(r"[^a-z0-9]", "", str(name).casefold()): name
+            for name in geojson_names
+        }
+        province_aliases = {
+            "dkijakarta": ("daerahkhususibukotajakarta", "daerahkhususjakarta"),
+            "diyogyakarta": ("daerahistimewayogyakarta",),
+        }
+
+        map_df = scaled_df.copy()
+        def find_geojson_name(province):
+            normalized_name = re.sub(r"[^a-z0-9]", "", str(province).casefold())
+            geojson_name = normalized_geojson_names.get(normalized_name)
+            if geojson_name is None:
+                for alias in province_aliases.get(normalized_name, ()):
+                    geojson_name = normalized_geojson_names.get(alias)
+                    if geojson_name is not None:
+                        break
+            return geojson_name
+
+        map_df["map_name"] = map_df["Provinsi"].map(find_geojson_name)
+        unmatched_provinces = map_df.loc[map_df["map_name"].isna(), "Provinsi"].tolist()
+        map_df = map_df.dropna(subset=["map_name"])
+
+        if unmatched_provinces:
+            st.warning(
+                "Nama provinsi berikut tidak cocok dengan GeoJSON dan tidak ditampilkan: "
+                + ", ".join(unmatched_provinces)
+            )
+
+        map_df["cluster_label"] = map_df["cluster_id"].map(
+            lambda cluster_id: CLUSTER_LABELS.get(int(cluster_id), f"Cluster {cluster_id}")
+        )
+        map_fig = go.Figure(go.Choropleth(
+            geojson=province_geojson,
+            featureidkey=f"properties.{PROVINCE_GEOJSON_NAME_FIELD}",
+            locations=map_df["map_name"],
+            z=map_df["deficit_index"],
+            customdata=map_df[["cluster_label", "deficit_tier"]].to_numpy(),
+            colorscale="RdYlGn_r",
+            marker_line_color="#334155",
+            marker_line_width=0.5,
+            colorbar_title="Indeks Defisit",
+            hovertemplate=(
+                "<b>%{location}</b><br>"
+                "Defisit layanan: %{z:.3f}<br>"
+                "Status: %{customdata[1]}<br>"
+                "%{customdata[0]}<extra></extra>"
+            ),
+        ))
+        map_fig.update_geos(
+            fitbounds="locations",
+            visible=False,
+            bgcolor="rgba(0,0,0,0)",
+        )
+        map_fig.update_layout(
+            height=560,
+            margin=dict(l=0, r=0, t=0, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+        )
+        st.plotly_chart(map_fig, use_container_width=True)
+        st.caption(
+            "Sumber batas wilayah: Badan Informasi Geospasial (BIG). "
+            "Batas bersifat indikatif dan bukan referensi hukum."
+        )
+    else:
+        st.info(
+            f"File batas provinsi tidak ditemukan. Letakkan GeoJSON 38 provinsi di "
+            f"`{PROVINCE_GEOJSON_PATH}` untuk menampilkan peta."
+        )
         
     # National Deficit Distribution Chart
     col_chart1, col_chart2 = st.columns([2, 1])
