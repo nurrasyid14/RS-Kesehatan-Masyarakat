@@ -337,6 +337,14 @@ class SDGMapper:
 
 PROVINCE_GEOJSON_PATH = "data/geo/38 Provinsi Indonesia - Provinsi.json"
 PROVINCE_GEOJSON_NAME_FIELD = "PROVINSI"
+PCA_PROJECTION_PATH = "data/warehouse/profiles/pca_projection.csv"
+DEFICIT_COLORSCALE = [
+    [0.0, "#2563eb"],
+    [0.35, "#93c5fd"],
+    [0.5, "#e2e8f0"],
+    [0.7, "#fca5a5"],
+    [1.0, "#991b1b"],
+]
 
 
 @st.cache_data
@@ -501,10 +509,6 @@ with tab1:
             for feature in province_geojson.get("features", [])
             if feature.get("properties", {}).get(PROVINCE_GEOJSON_NAME_FIELD)
         }
-        normalized_geojson_names = {
-            re.sub(r"[^a-z0-9]", "", str(name).casefold()): name
-            for name in geojson_names
-        }
         province_aliases = {
             "dkijakarta": ("daerahkhususibukotajakarta", "daerahkhususjakarta"),
             "diyogyakarta": ("daerahistimewayogyakarta",),
@@ -513,10 +517,10 @@ with tab1:
         map_df = scaled_df.copy()
         def find_geojson_name(province):
             normalized_name = re.sub(r"[^a-z0-9]", "", str(province).casefold())
-            geojson_name = normalized_geojson_names.get(normalized_name)
+            geojson_name = geojson_names.get(normalized_name)
             if geojson_name is None:
                 for alias in province_aliases.get(normalized_name, ()):
-                    geojson_name = normalized_geojson_names.get(alias)
+                    geojson_name = geojson_names.get(alias)
                     if geojson_name is not None:
                         break
             return geojson_name
@@ -540,7 +544,7 @@ with tab1:
             locations=map_df["map_name"],
             z=map_df["deficit_index"],
             customdata=map_df[["cluster_label", "deficit_tier"]].to_numpy(),
-            colorscale="RdYlGn_r",
+            colorscale=DEFICIT_COLORSCALE,
             marker_line_color="#334155",
             marker_line_width=0.5,
             colorbar_title="Indeks Defisit",
@@ -571,6 +575,75 @@ with tab1:
             f"File batas provinsi tidak ditemukan. Letakkan GeoJSON 38 provinsi di "
             f"`{PROVINCE_GEOJSON_PATH}` untuk menampilkan peta."
         )
+
+    st.markdown("### Pemetaan Cluster pada Bidang PCA")
+    if os.path.exists(PCA_PROJECTION_PATH):
+        pca_df = pd.read_csv(PCA_PROJECTION_PATH)
+        required_pca_columns = {"Provinsi", "dim_1", "dim_2"}
+        missing_pca_columns = required_pca_columns.difference(pca_df.columns)
+        if missing_pca_columns:
+            raise ValueError(
+                f"{PCA_PROJECTION_PATH} is missing required columns: "
+                f"{', '.join(sorted(missing_pca_columns))}"
+            )
+
+        cluster_plot_df = pca_df.merge(
+            scaled_df[["Provinsi", "cluster_id", "deficit_index", "deficit_tier"]],
+            on="Provinsi",
+            how="inner",
+            validate="one_to_one",
+        )
+        unplotted_provinces = sorted(
+            set(scaled_df["Provinsi"]) - set(cluster_plot_df["Provinsi"])
+        )
+        if unplotted_provinces:
+            st.warning(
+                "Provinsi tanpa koordinat PCA tidak ditampilkan: "
+                + ", ".join(unplotted_provinces)
+            )
+
+        cluster_plot_df["Cluster"] = cluster_plot_df["cluster_id"].map(
+            lambda cluster_id: f"Cluster {int(cluster_id)}"
+        )
+        fig_pca = px.scatter(
+            cluster_plot_df,
+            x="dim_1",
+            y="dim_2",
+            color="deficit_index",
+            color_continuous_scale=DEFICIT_COLORSCALE,
+            symbol="Cluster",
+            hover_name="Provinsi",
+            hover_data={
+                "Cluster": True,
+                "deficit_index": ":.3f",
+                "deficit_tier": True,
+                "dim_1": False,
+                "dim_2": False,
+            },
+            labels={
+                "dim_1": "Komponen Utama 1",
+                "dim_2": "Komponen Utama 2",
+                "deficit_index": "Indeks Defisit",
+            },
+            template="plotly_dark",
+            height=560,
+        )
+        fig_pca.update_traces(marker=dict(size=12, line=dict(width=1, color="#f8fafc")))
+        fig_pca.update_layout(
+            margin=dict(l=20, r=20, t=10, b=20),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            legend_title_text="Cluster",
+            coloraxis_colorbar=dict(title="Indeks Defisit"),
+        )
+        st.plotly_chart(fig_pca, use_container_width=True)
+        st.caption(
+            "Setiap titik mewakili provinsi; posisi menunjukkan proyeksi PCA dua dimensi, "
+            "simbol menunjukkan cluster, dan warna menunjukkan tingkat defisit "
+            "(biru lebih rendah, merah lebih tinggi)."
+        )
+    else:
+        st.info(f"Data proyeksi PCA tidak ditemukan: `{PCA_PROJECTION_PATH}`.")
         
     # National Deficit Distribution Chart
     col_chart1, col_chart2 = st.columns([2, 1])

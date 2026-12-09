@@ -114,9 +114,13 @@ secara default `http://localhost:8501`.
 ### Peta Provinsi Indonesia
 
 Dashboard menggunakan `data/geo/38 Provinsi Indonesia - Provinsi.json` untuk
-menampilkan defisit layanan pada peta 38 provinsi. Data batas berasal dari
-Badan Informasi Geospasial (BIG); tampilkan atribusi BIG saat menggunakan peta.
-Batas bersifat indikatif dan tidak dapat dijadikan referensi hukum.
+menampilkan defisit layanan pada peta 38 provinsi: biru menunjukkan defisit
+lebih rendah, sedangkan merah yang semakin gelap menunjukkan defisit lebih
+tinggi. Dashboard nasional juga menampilkan proyeksi PCA pada bidang dua
+dimensi; simbol membedakan cluster dan warna menunjukkan tingkat defisit.
+Data batas berasal dari Badan Informasi Geospasial (BIG); tampilkan atribusi
+BIG saat menggunakan peta. Batas bersifat indikatif dan tidak dapat dijadikan
+referensi hukum.
 
 ## Menjalankan Pipeline Analisis
 
