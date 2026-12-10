@@ -1,0 +1,238 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[indonesian]{babel}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{microtype}
+\usepackage{hyperref}
+
+\geometry{margin=2.5cm}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=blue
+}
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{0.25em}
+\setlength{\emergencystretch}{3em}
+
+\title{\textbf{SDG 3: Indeks Pemerataan Fasilitas Kesehatan di Indonesia Berdasarkan Provinsi}}
+\author{Muhamad Nur Rasyid\\
+NRP 3324600018\\
+Kelas 3 D4 SDT A}
+\date{Desember 2026}
+
+\begin{document}
+
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+\vspace*{0.6cm}
+{\large UJIAN AKHIR SEMESTER}\\[0.2cm]
+{\large PRESENTASI DATA \& STORYTELLING}
+
+\vspace{1.2cm}
+{\Large\bfseries SDG 3: Indeks Pemerataan Fasilitas Kesehatan di Indonesia\\
+Berdasarkan Provinsi}
+
+\vspace{0.9cm}
+{\normalsize Dosen Pengampu: Fitrah Maharani Humaira, S.Si., M.Si.}
+
+\vspace{0.8cm}
+\includegraphics[width=0.46\textwidth]{logo_pens.png}
+
+\vfill
+{\large Oleh:}\\[0.25cm]
+{\large Muhamad Nur Rasyid}\\
+{\large 3324600018}
+
+\vspace{0.8cm}
+{\large\bfseries PROGRAM STUDI SAINS DATA TERAPAN}\\[0.2cm]
+{\large\bfseries DEPARTEMEN TEKNIK INFORMATIKA \& KOMPUTER}\\[0.2cm]
+{\large\bfseries POLITEKNIK ELEKTRONIKA NEGERI SURABAYA}
+
+\vspace{0.8cm}
+{\large DESEMBER 2026}
+\end{center}
+\end{titlepage}
+
+\clearpage
+\pagenumbering{arabic}
+\hypersetup{pageanchor=true}
+
+\section{Pendahuluan}
+
+Pemerataan fasilitas kesehatan di Indonesia masih merupakan isu yang layak diperhatikan oleh pemerintah. Ketersediaan layanan dapat berbeda antarwilayah, sementara Indonesia terdiri atas banyak pulau dan provinsi dengan jarak, kepadatan penduduk, akses transportasi, dan kondisi geografis yang beragam. Variasi tersebut dapat memengaruhi cara masyarakat menjangkau pelayanan dan cara pemerintah menyediakan sumber daya kesehatan. Data tingkat provinsi dapat membantu memberikan gambaran awal mengenai perbedaan tersebut, walaupun tidak menggantikan analisis pada tingkat kabupaten/kota maupun penilaian kebutuhan pelayanan yang lebih rinci.
+
+Agenda Sustainable Development Goals (SDG) merupakan kerangka pembangunan global hingga tahun 2030. SDG 3 bertujuan memastikan kehidupan sehat dan mendukung kesejahteraan bagi semua orang pada semua usia \cite{unagenda,sdg3}. Dalam makalah ini SDG 3 digunakan sebagai konteks konseptual untuk membaca indikator penyakit, cakupan jaminan, fasilitas, dan tenaga kesehatan. Pemetaan indikator proyek terhadap target SDG 3 tidak dimaksudkan sebagai pengukuran resmi capaian nasional atas target-target tersebut.
+
+Tujuan makalah ini adalah menjelaskan proses pembentukan indeks defisit layanan kesehatan, menggambarkan variasi hasil antarprovinsi, dan menyajikan pengelompokan provinsi berdasarkan kemiripan empat indeks komposit. Hasilnya diharapkan berguna sebagai bahan eksplorasi dan diskusi awal mengenai variasi indikator kesehatan, bukan sebagai bukti sebab-akibat atau rekomendasi kebijakan yang telah dievaluasi dampaknya.
+
+\section{Landasan Konseptual}
+
+\subsection{SDG 3 dan sistem kesehatan}
+
+SDG 3 mencakup berbagai sasaran, termasuk pengendalian penyakit menular, cakupan kesehatan universal, penguatan tenaga kesehatan, serta peningkatan kapasitas sistem kesehatan \cite{sdg3}. Sistem kesehatan sendiri melibatkan sumber daya, organisasi, dan pelayanan yang saling terkait untuk meningkatkan dan memelihara kesehatan \cite{whohealth}. Oleh karena itu, pembacaan fasilitas saja tidak cukup untuk menggambarkan keseluruhan kebutuhan layanan. Makalah ini memasukkan pula tenaga kesehatan, jaminan kesehatan, dan indikator beban penyakit.
+
+\subsection{Definisi operasional indeks defisit}
+
+Dalam analisis ini, ``defisit'' adalah ukuran komposit relatif yang dibentuk dari data proyek. Istilah tersebut bukan penetapan standar kebutuhan minimum fasilitas dan bukan pula angka prevalensi. Indeks dibaca sebagai alat penyaringan awal untuk membandingkan provinsi pada data dan metode yang sama.
+
+\section{Data dan Metode}
+
+\subsection{Data}
+
+Unit analisis adalah provinsi. Dataset proyek berisi 38 provinsi dan menggabungkan lima kelompok sumber data tahun 2025: jumlah rumah sakit dan puskesmas; tenaga kesehatan; kasus penyakit; kepemilikan jaminan kesehatan; serta alasan penduduk yang mengalami keluhan kesehatan tidak berobat jalan. Nama dan cakupan kelompok data mengikuti berkas sumber yang disediakan dalam proyek \cite{datars,datatenaga,datapenyakit,datajaminan,datahambatan}.
+
+Data melalui tahapan pembersihan struktur, imputasi nilai yang hilang, pembentukan fitur, dan normalisasi. Empat indeks yang digunakan adalah indeks fasilitas, kapasitas tenaga kesehatan, beban penyakit, dan cakupan jaminan kesehatan. Berkas pemrosesan proyek membentuk indeks komposit dari rata-rata fitur numerik yang cocok dengan kelompok kata kunci tiap dimensi.
+
+\subsection{Normalisasi dan indeks defisit}
+
+Setiap indeks komposit dinormalisasi dengan Min--Max pada himpunan provinsi:
+\begin{equation}
+    x_{ij}^{*} = \frac{x_{ij}-\min_j(x_j)}
+    {\max_j(x_j)-\min_j(x_j)},
+\end{equation}
+dengan $x_{ij}$ adalah nilai indeks provinsi $i$ pada dimensi $j$. Dengan demikian, nilai ter-normalisasi bergantung pada nilai minimum dan maksimum dalam data yang dianalisis.
+
+Tiga dimensi diperlakukan sebagai kapasitas atau cakupan, sehingga defisitnya dihitung sebagai komplemen nilai ter-normalisasi. Beban penyakit diperlakukan searah dengan defisit. Indeks defisit akhir dihitung sebagai rata-rata empat komponen:
+\begin{equation}
+    D_i = \frac{
+    (1-F_i^{*}) +
+    (1-W_i^{*}) +
+    (1-I_i^{*}) +
+    B_i^{*}}{4},
+\end{equation}
+dengan $F_i^{*}$ adalah indeks fasilitas, $W_i^{*}$ indeks tenaga kesehatan, $I_i^{*}$ indeks jaminan kesehatan, dan $B_i^{*}$ indeks beban penyakit yang telah dinormalisasi. Nilai $D_i$ berada pada rentang 0--1; nilai lebih tinggi berarti nilai defisit gabungan lebih tinggi menurut definisi operasional ini.
+
+Aplikasi mengelompokkan skor ke dalam empat kategori: rendah jika $D_i < 0{,}35$; sedang jika $0{,}35 \le D_i < 0{,}45$; tinggi jika $0{,}45 \le D_i < 0{,}55$; dan sangat tinggi jika $D_i \ge 0{,}55$.
+
+\subsection{Pengelompokan dan evaluasi}
+
+Pengelompokan dilakukan dengan Agglomerative Clustering, empat cluster, Ward linkage, dan jarak Euclidean. Masukan model adalah empat fitur komposit yang telah dinormalisasi. Ward linkage membentuk kelompok secara hierarkis dengan menggabungkan kelompok yang menghasilkan kenaikan variasi dalam-cluster terkecil. Label angka cluster hanya identitas kelompok dan tidak menyatakan urutan peringkat.
+
+Kualitas pemisahan cluster diringkas menggunakan Silhouette Score,
+Davies--Bouldin Index, dan Calinski--Harabasz Score. Ketiga metrik tersebut
+mengukur aspek struktur cluster yang berbeda dan perlu ditafsirkan bersama
+karakteristik data, bukan sebagai validasi substantif kebutuhan kesehatan.
+
+\section{Hasil}
+
+\subsection{Sebaran indeks defisit}
+
+Berdasarkan keluaran \texttt{scaled\_data.csv} proyek, rata-rata indeks defisit pada 38 provinsi sebesar 0,5271, median 0,5397, simpangan baku 0,0798, nilai minimum 0,2957, dan maksimum 0,7009. Dengan ambang kategori aplikasi, 14 provinsi dikategorikan sangat tinggi, 19 tinggi, 4 sedang, dan 1 rendah.
+
+Skor tertinggi pada hasil ini adalah Jawa Timur (0,7009), diikuti Jawa Barat (0,6558) dan Jawa Tengah (0,6350). Skor terendah adalah Sulawesi Barat (0,2957). Nilai tersebut menggambarkan hasil rumus komposit yang digunakan pada proyek, bukan ukuran absolut tentang kecukupan layanan atau kualitas sistem kesehatan provinsi.
+
+\begin{table}[htbp]
+\centering
+\caption{Ringkasan distribusi indeks defisit}
+\label{tab:deficit}
+\begin{tabular}{lr}
+\toprule
+Statistik & Nilai\\
+\midrule
+Jumlah provinsi & 38\\
+Rata-rata & 0,5271\\
+Median & 0,5397\\
+Simpangan baku & 0,0798\\
+Minimum & 0,2957 (Sulawesi Barat)\\
+Maksimum & 0,7009 (Jawa Timur)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Hasil pengelompokan}
+
+Empat cluster yang tersimpan dalam hasil proyek masing-masing terdiri atas 14, 8, 13, dan 3 provinsi. Profil deskriptif menunjukkan bahwa cluster pertama memiliki cakupan jaminan relatif rendah dan kapasitas tenaga relatif tinggi menurut nilai indeks komposit; cluster kedua menonjol pada kapasitas tenaga yang relatif rendah; cluster ketiga memiliki cakupan jaminan relatif tinggi dan nilai fasilitas relatif rendah; sedangkan cluster keempat berisi tiga provinsi di Pulau Jawa dengan nilai beban penyakit dan fasilitas relatif tinggi serta kapasitas tenaga relatif rendah. Deskripsi ini merupakan perbandingan rata-rata fitur yang digunakan untuk membentuk cluster, bukan label permanen atau penilaian kinerja.
+
+\clearpage
+\begin{table}[htbp]
+\centering
+\caption{Ukuran cluster dan metrik evaluasi}
+\label{tab:clusters}
+\begin{tabular}{lll}
+\toprule
+Jenis & Keterangan & Nilai\\
+\midrule
+Cluster & 0 & 14 provinsi\\
+Cluster & 1 & 8 provinsi\\
+Cluster & 2 & 13 provinsi\\
+Cluster & 3 & 3 provinsi\\
+\midrule
+Metrik & Silhouette Score & 0,3498\\
+Metrik & Davies--Bouldin Index & 0,861\\
+Metrik & Calinski--Harabasz Score & 29,19\\
+\midrule
+Parameter & Jumlah cluster & 4\\
+Parameter & Linkage dan jarak & Ward, Euclidean\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Pembahasan}
+
+Pemetaan menunjukkan variasi skor defisit antarprovinsi dan memberikan cara ringkas untuk menelusuri kelompok dengan pola fitur yang mirip. Kelompok provinsi dapat membantu menentukan wilayah pembanding untuk kajian lanjutan. Namun, skor gabungan dapat menyembunyikan dimensi tertentu: dua provinsi dengan nilai defisit serupa mungkin memiliki kombinasi fasilitas, tenaga kesehatan, jaminan, dan beban penyakit yang berbeda. Karena itu, evaluasi sebaiknya kembali melihat komponen secara terpisah.
+
+Interpretasi indeks juga dibatasi oleh cara konstruksinya. Indeks fasilitas dan tenaga kesehatan dalam pipeline dibentuk dari rata-rata kolom jumlah yang memiliki satuan serta skala berbeda, dan data tidak terlebih dahulu dinyatakan per jumlah penduduk. Normalisasi Min--Max dilakukan setelah indeks komposit dibentuk; langkah tersebut tidak menghilangkan dominasi indikator berskala besar yang mungkin telah terjadi dalam rata-rata awal. Untuk beban penyakit, sumber indikator memiliki satuan berbeda. Selain itu, logika inversi keberhasilan pengobatan pada pipeline saat ini hanya diterapkan apabila nilainya telah berada pada rentang $[0,1]$. Persentase yang tersimpan pada skala 0--100 perlu diubah ke rasio atau ditangani secara eksplisit agar arah indikator konsisten sebelum pembentukan indeks.
+
+Oleh sebab itu, hasil angka dan kategori dalam makalah ini perlu dipahami sebagai keluaran eksploratif dari implementasi yang ada. Pengembangan berikutnya sebaiknya menetapkan definisi kebutuhan dan pembobotan secara substantif, mengubah jumlah fasilitas dan tenaga menjadi rasio yang sesuai, menyamakan arah serta skala setiap indikator sebelum agregasi, menguji sensitivitas terhadap imputasi dan bobot, serta memvalidasi temuan dengan data tingkat kabupaten/kota dan masukan tenaga kesehatan maupun perencana daerah.
+
+\section{Kesimpulan}
+
+Makalah ini mendeskripsikan pipeline proyek untuk memetakan indeks defisit layanan kesehatan dan mengelompokkan 38 provinsi berdasarkan empat indeks komposit. Rata-rata skor defisit tercatat 0,5271; distribusi kategori didominasi kategori tinggi dan sangat tinggi menurut ambang aplikasi. Agglomerative Clustering dengan Ward linkage menghasilkan empat kelompok berukuran 14, 8, 13, dan 3 provinsi, dengan Silhouette Score 0,3498, Davies--Bouldin Index 0,861, dan Calinski--Harabasz Score 29,19.
+
+Indeks dan cluster ini dapat digunakan untuk eksplorasi awal, tetapi belum cukup untuk menyatakan kecukupan fasilitas, kebutuhan penduduk, atau prioritas kebijakan secara definitif. Validitas interpretasi bergantung pada perbaikan komposit yang menggunakan unit sebanding dan indikator per kapita, konsistensi arah indikator, serta validasi terhadap konteks lokal.
+
+\clearpage
+\begin{thebibliography}{99}
+
+\bibitem{unagenda}
+United Nations.
+\newblock \emph{The 2030 Agenda for Sustainable Development}.
+\newblock \url{https://sdgs.un.org/2030agenda}.
+
+\bibitem{sdg3}
+United Nations.
+\newblock \emph{Goal 3: Ensure Healthy Lives and Promote Well-being for All at All Ages}.
+\newblock \url{https://sdgs.un.org/goals/goal3}.
+
+\bibitem{whohealth}
+World Health Organization.
+\newblock \emph{Health Systems}.
+\newblock \url{https://www.who.int/health-topics/health-systems}.
+
+\bibitem{datars}
+Dataset proyek.
+\newblock \emph{Jumlah Rumah Sakit Umum, Rumah Sakit Khusus, Puskesmas Rawat Inap dan Puskesmas Non Rawat Inap Menurut Provinsi, 2025}.
+\newblock Berkas spreadsheet sumber yang digunakan dalam proyek.
+
+\bibitem{datatenaga}
+Dataset proyek.
+\newblock \emph{Jumlah Tenaga Kesehatan Menurut Provinsi, 2025}.
+\newblock Berkas spreadsheet sumber yang digunakan dalam proyek.
+
+\bibitem{datapenyakit}
+Dataset proyek.
+\newblock \emph{Kasus Penyakit Menurut Provinsi dan Jenis Penyakit, 2025}.
+\newblock Berkas spreadsheet sumber yang digunakan dalam proyek.
+
+\bibitem{datajaminan}
+Dataset proyek.
+\newblock \emph{Persentase Penduduk yang Memiliki Jaminan Kesehatan Menurut Provinsi dan Jenis Jaminan, 2025}.
+\newblock Berkas spreadsheet sumber yang digunakan dalam proyek.
+
+\bibitem{datahambatan}
+Dataset proyek.
+\newblock \emph{Persentase Penduduk yang Mempunyai Keluhan Kesehatan Selama Sebulan Terakhir dan Tidak Berobat Jalan Menurut Provinsi dan Alasan Utama Tidak Berobat Jalan, 2025}.
+\newblock Berkas spreadsheet sumber yang digunakan dalam proyek.
+
+\end{thebibliography}
+
+\end{document}
